@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Pagliacciometro AR</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body {margin:0; background:#111; font-family:Arial,sans-serif; display:flex; justify-content:center; align-items:center; height:100vh; color:white;}
+.app {width:360px; background:#222; border-radius:24px; padding:16px; box-shadow:0 0 40px rgba(255,0,0,.5); text-align:center; position:relative;}
+h3 {margin-top:0; color:#ff3d3d;}
+#radar {width:260px; height:260px; margin:14px auto; border-radius:50%; background:radial-gradient(circle,#333 40%,#111 75%),repeating-radial-gradient(circle,rgba(255,0,0,.1) 0 2px,transparent 2px 20px); position:relative; overflow:hidden;}
+#line {position:absolute; width:50%; height:3px; background:red; top:50%; left:50%; transform-origin:left center; box-shadow:0 0 10px red;}
+.figure {width:16px; height:16px; border-radius:4px; position:absolute; background:#ff2d2d; box-shadow:0 0 6px #ff2d2d;}
+#meter-container {width:260px; height:40px; margin:16px auto; position:relative;}
+#meter {width:100%; height:10px; background:#333; border-radius:5px; overflow:hidden;}
+#fill {height:100%; width:0%; background:green; transition:all .4s;}
+#needle {position:absolute; width:4px; height:40px; background:white; left:0; bottom:0; transform-origin:bottom center; transition:transform .4s;}
+button {width:100%; padding:12px; border-radius:20px; border:none; background:#ff2d2d; color:white; font-size:16px; margin-top:12px; cursor:pointer;}
+#status {margin-top:12px; min-height:40px; font-weight:bold;}
+video {display:none;}
+</style>
+</head>
+<body>
+<div class="app">
+  <h3>🧭 Pagliacciometro AR</h3>
+  <video id="video" autoplay playsinline></video>
+  <div id="radar">
+    <div id="line"></div>
+  </div>
+  <div id="meter-container">
+    <div id="meter"><div id="fill"></div></div>
+    <div id="needle"></div>
+  </div>
+  <button onclick="scan()">SCANSIONA AREA</button>
+  <div id="status"></div>
+</div>
+
+<audio id="bip1" src="https://www.soundjay.com/button/sounds/button-3.mp3"></audio>
+<audio id="bip2" src="https://www.soundjay.com/button/sounds/button-10.mp3"></audio>
+<audio id="alarm" src="https://www.soundjay.com/misc/sounds/alarm-clock-1.mp3"></audio>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.2.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.2"></script>
+
+<script>
+const radar = document.getElementById("radar");
+const needle = document.getElementById("needle");
+const fill = document.getElementById("fill");
+const status = document.getElementById("status");
+const video = document.getElementById("video");
+
+const bip1 = document.getElementById("bip1");
+const bip2 = document.getElementById("bip2");
+const alarm = document.getElementById("alarm");
+
+const phrases = [
+  "Sorriso e red flag, combo letale",
+  "Troppo carino per essere vero, infatti…",
+  "Radar attento, il clown è vicino",
+  "Bip bip… attenzione alla pagliacceria!",
+  "Segnale rosso: circo in arrivo!"
+];
+
+let model;
+
+// Bussola animata
+let angle = 0;
+setInterval(()=>{angle+=2; document.getElementById("line").style.transform=`rotate(${angle}deg)`;}, 100);
+
+// Crea figure sul radar
+function createFigures(count){
+  document.querySelectorAll(".figure").forEach(f=>f.remove());
+  for(let i=0;i<count;i++){
+    let a = Math.random()*360;
+    let rad = a*Math.PI/180;
+    let d = 90 + Math.random()*50;
+    let x = 130 + Math.cos(rad)*d;
+    let y = 130 + Math.sin(rad)*d;
+    let f = document.createElement("div");
+    f.className="figure";
+    f.style.left=x+"px";
+    f.style.top=y+"px";
+    radar.appendChild(f);
+  }
+}
+
+// Livello di pagliacceria
+function updateMeter(level){
+  fill.style.width = level + "%";
+  fill.style.background = level<40?"green":level<70?"orange":"red";
+  let deg = level*1.8; // 0-100% -> 0-180°
+  needle.style.transform = `rotate(${deg}deg)`;
+}
+
+// Funzione principale
+async function detectFrame(){
+  if(!model) return;
+  const predictions = await model.detect(video);
+  let people = predictions.filter(p=>p.class==="person").length;
+  let level = Math.min(100, people*25 + Math.floor(Math.random()*30));
+  updateMeter(level);
+  createFigures(3 + people);
+  if(level<40) bip1.play();
+  else if(level<70) bip2.play();
+  else alarm.play();
+  status.innerText = people>0?phrases[Math.floor(Math.random()*phrases.length)]:"Radar pulito.";
+  setTimeout(detectFrame, 1000);
+}
+
+// Avvio fotocamera + modello
+async function initCamera(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:true});
+    video.srcObject = stream;
+    model = await cocoSsd.load();
+    detectFrame();
+  } catch(err){
+    console.log("Fotocamera non disponibile:", err);
+    // fallback senza fotocamera
+    scan();
+  }
+}
+
+// Pulsante manuale
+function scan(){
+  let level = Math.floor(Math.random()*101);
+  updateMeter(level);
+  createFigures(3 + Math.floor(level/10));
+  status.innerText = phrases[Math.floor(Math.random()*phrases.length)];
+  if(level<40) bip1.play();
+  else if(level<70) bip2.play();
+  else alarm.play();
+}
+
+// Avvio
+initCamera();
+</script>
+</body>
+</html>
